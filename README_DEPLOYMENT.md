@@ -3,19 +3,14 @@
 This document outlines the deployment architecture for the project using GitHub Actions, GHCR, and Portainer GitOps on TrueNAS SCALE.
 
 ## 1. Architecture Overview
-- **CI/CD Pipeline**: GitHub Actions automatically lints, tests, builds, and pushes Docker images to GHCR (GitHub Container Registry) whenever a commit is pushed to `main` or a semantic version tag (e.g., `v1.0.0`) is created.
-- **Image Registry**: GHCR securely stores the built images.
-- **Deployment**: A webhook triggers Portainer to pull the latest `docker-compose.yml` from GitHub and the latest image from GHCR, preserving all database volumes and environment variables.
+- **CI/CD Pipeline**: `.github/workflows/deploy.yml` lints, tests, builds, and pushes Docker images to GHCR (GitHub Container Registry) whenever a commit is pushed to `main` or a semantic version tag (e.g., `v1.0.0`) is created. It does **not** call a Portainer webhook.
+- **Image Registry**: GHCR stores the built images.
+- **Deployment**: Production has to pick up the new image from GHCR — either manually in Portainer (**Pull and redeploy** with **Re-pull image** enabled) or via Portainer's own GitOps polling if configured there — preserving all database volumes and environment variables.
 
 ---
 
 ## 2. GitHub Secrets Setup
-To allow the CI pipeline to function and deploy the code, navigate to **Settings > Secrets and variables > Actions** in your GitHub repository and add the following secrets:
-
-- `PORTAINER_WEBHOOK_URL`: The full URL provided by Portainer when you enable Webhook deployment for your stack (e.g., `https://portainer.yourdomain.com/api/webhooks/xxxx-xxxx`).
-- `PROD_URL`: The URL of your application to verify health after deployment (e.g., `https://unitaryx.org`).
-
-*(Note: `GITHUB_TOKEN` is automatically provided by Actions for pushing to GHCR.)*
+No custom repository secrets are required for `.github/workflows/deploy.yml` (`GITHUB_TOKEN` is automatically provided by GitHub Actions for pushing to GHCR).
 
 ---
 
@@ -35,13 +30,31 @@ Since the image is private, Portainer must be allowed to pull it.
 3. Select **Repository** build method.
 4. Set Repository URL to your GitHub repo (e.g., `https://github.com/username/unitaryx`).
 5. Set Repository reference to `refs/heads/main`.
-6. Enable **Automatic updates** and choose **Webhook**. 
-7. **Important**: Copy the generated Webhook URL and save it to your GitHub Secrets (`PORTAINER_WEBHOOK_URL`).
-8. Under **Environment variables**, set the required production values:
-   - `REGISTRY`: `ghcr.io/YOUR_GITHUB_USERNAME/YOUR_REPO_NAME`
+6. Configure **Automatic updates** (GitOps polling) if you want Portainer to check for updates automatically, or trigger updates manually via **Pull and redeploy** with **Re-pull image** enabled.
+7. Under **Environment variables**, set the required production values:
    - `SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASS`, `SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
-9. Click **Deploy the stack**.
+8. Click **Deploy the stack**.
+
+### Additional Environment Variables
+The following environment variables are read by the backend (`backend/app.py`), entrypoint (`docker-entrypoint.sh`), or `docker-compose.yml`:
+
+| Variable | Default in code | Purpose |
+|---|---|---|
+| `TRUSTED_PROXY_HOPS` | `1` | Number of reverse proxies in front of the app (`ProxyFix` `x_for` count) |
+| `COOKIE_SECURE` | `False` | Sets `Secure` flag on session cookies (set `true` behind HTTPS) |
+| `RATELIMIT_STORAGE_URI` | `memory://` (`redis://redis:6379/2` in `docker-compose.yml`) | Flask-Limiter storage backend |
+| `NEWSLETTER_MAX_RECIPIENTS` | `400` | Maximum recipients per newsletter send |
+| `NEWSLETTER_SEND_DELAY` | `0.5` | Delay in seconds between newsletter emails |
+| `APP_URL` | `https://unitaryx.org` | Canonical public URL for links in transactional emails |
+| `SITE_URL` | `https://unitaryx.org` | Base URL for canonical tags, link previews and the sitemap |
+| `MAIL_LOCALE` | `en` | Default locale for email templates (`en` or `hi`) |
+| `PASSWORD_HASH_METHOD` | `pbkdf2:sha256:260000` | Werkzeug password hash method |
+| `GUNICORN_WORKERS` | `2` | Gunicorn worker count (`docker-compose.yml`) |
+| `GUNICORN_THREADS` | `4` | Gunicorn threads per worker (`docker-compose.yml`) |
+| `GUNICORN_TIMEOUT` | `120` | Gunicorn worker timeout in seconds (`docker-compose.yml`) |
+| `DB_CONNECT_TIMEOUT` | `60` | Seconds `docker-entrypoint.sh` waits for PostgreSQL |
+| `REDIS_CONNECT_TIMEOUT` | `45` | Seconds `docker-entrypoint.sh` waits for Redis |
 
 ---
 
@@ -60,7 +73,7 @@ docker-compose -f docker-compose.yml up --build -d
 
 ## 6. Database backups and restore test
 
-The database lives in the `db_data_v2` Docker volume. Volumes are not backups, so dump it regularly to a folder **outside** Docker.
+The database lives in the folder set by `DB_VOLUME_PATH` (default `./data/db`), bind-mounted into the `db` service. That folder is not a backup, so dump the database regularly to a folder **outside** the stack.
 
 **Nightly backup** (on the node that runs the `db` service). Install once:
 

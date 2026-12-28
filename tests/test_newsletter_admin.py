@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import backend.app as appmod
+import backend.newsletter as newsletter_mod
 from backend import mailers
 from backend.app import Newsletter, NewsletterDelivery, Subscriber, db, app as flask_app
 
@@ -22,10 +23,10 @@ def _setup(monkeypatch):
     monkeypatch.setenv("SMTP_USER", "mailer@example.test")
     monkeypatch.setenv("SMTP_PASS", "secret")
     monkeypatch.setenv("SMTP_FROM", "noreply@example.test")
-    monkeypatch.setattr(appmod, "NEWSLETTER_BACKGROUND", False)
-    monkeypatch.setattr(appmod, "NEWSLETTER_SEND_DELAY", 0)
+    monkeypatch.setattr(newsletter_mod, "NEWSLETTER_BACKGROUND", False)
+    monkeypatch.setattr(newsletter_mod, "NEWSLETTER_SEND_DELAY", 0)
     confirmations = []
-    monkeypatch.setattr(appmod, "queue_newsletter_confirm_email", lambda **kw: confirmations.append(kw))
+    monkeypatch.setattr(newsletter_mod, "queue_newsletter_confirm_email", lambda **kw: confirmations.append(kw))
     return confirmations
 
 
@@ -38,7 +39,7 @@ def confirmations(_setup):
 def outbox(monkeypatch):
     sent = []
     monkeypatch.setattr(
-        appmod, "send_newsletter_message",
+        newsletter_mod, "send_newsletter_message",
         lambda recipient, subject, plain, html, sender, unsubscribe_url: sent.append(
             {"to": recipient, "subject": subject, "plain": plain, "html": html, "unsub": unsubscribe_url}
         ),
@@ -146,7 +147,7 @@ def test_add_keeps_the_row_when_the_email_cannot_be_sent(superadmin_client, monk
     def boom(**kwargs):
         raise RuntimeError("smtp down")
 
-    monkeypatch.setattr(appmod, "queue_newsletter_confirm_email", boom)
+    monkeypatch.setattr(newsletter_mod, "queue_newsletter_confirm_email", boom)
     resp = superadmin_client.post(
         "/api/admin/newsletter/subscribers", json={"email": "later@example.com"}, headers=superadmin_client.csrf_headers
     )
@@ -294,7 +295,7 @@ def test_a_newsletter_can_only_be_sent_once(superadmin_client, outbox):
 
 
 def test_send_is_refused_above_the_recipient_limit(superadmin_client, outbox, monkeypatch):
-    monkeypatch.setattr(appmod, "NEWSLETTER_MAX_RECIPIENTS", 1)
+    monkeypatch.setattr(newsletter_mod, "NEWSLETTER_MAX_RECIPIENTS", 1)
     add_sub("a@example.com")
     add_sub("b@example.com")
     nl_id = make_campaign(superadmin_client).get_json()["campaign"]["id"]
@@ -320,7 +321,7 @@ def test_one_failed_delivery_does_not_stop_the_rest(superadmin_client, monkeypat
             raise RuntimeError("mailbox full")
         delivered.append(recipient)
 
-    monkeypatch.setattr(appmod, "send_newsletter_message", flaky)
+    monkeypatch.setattr(newsletter_mod, "send_newsletter_message", flaky)
     for email in ("a@example.com", "bad@example.com", "c@example.com"):
         add_sub(email)
     nl_id = make_campaign(superadmin_client).get_json()["campaign"]["id"]
@@ -345,7 +346,7 @@ def test_someone_who_unsubscribes_mid_send_is_skipped(superadmin_client, monkeyp
                 Subscriber.query.filter_by(id=ids["second@example.com"]).delete()
                 db.session.commit()
 
-    monkeypatch.setattr(appmod, "send_newsletter_message", send_and_unsubscribe_the_other)
+    monkeypatch.setattr(newsletter_mod, "send_newsletter_message", send_and_unsubscribe_the_other)
     nl_id = make_campaign(superadmin_client).get_json()["campaign"]["id"]
     assert send(superadmin_client, nl_id).status_code == 202
 
@@ -404,7 +405,7 @@ def test_campaign_list_reports_confirmed_count_and_limits(superadmin_client):
     add_sub("a@example.com")
     add_sub("p@example.com", confirmed=False)
     body = superadmin_client.get("/api/admin/newsletter/campaigns").get_json()
-    assert body["confirmed"] == 1 and body["recipient_limit"] == appmod.NEWSLETTER_MAX_RECIPIENTS
+    assert body["confirmed"] == 1 and body["recipient_limit"] == newsletter_mod.NEWSLETTER_MAX_RECIPIENTS
     assert body["email_configured"] is True
 
 
