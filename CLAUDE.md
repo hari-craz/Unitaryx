@@ -19,32 +19,20 @@
 
 ---
 
-## 2. Current real stack (verified from repo — NOT the site's marketing copy)
+## 2. Current real stack (verified from repo)
 
-The site copy advertises React/Node — the actual code is Flask + vanilla JS. Trust this table, not the landing page.
+The React rebuild is complete. Flask serves the built Vite + React SPA from `frontend/app/dist`, with `frontend/templates/login.html` as the only remaining Jinja page.
 
 | Layer | Reality |
 |---|---|
-| Backend | Flask + Flask-SQLAlchemy monolith — `backend/app.py` (~4,300 lines) |
+| Backend | Flask + Flask-SQLAlchemy monolith — `backend/app.py` |
 | Security | Flask-Talisman (CSP/headers), Flask-SeaSurf (CSRF), Flask-Limiter (rate limits) |
-| Auth | Session-based + Google OAuth (`google-auth`) — `/login`, `/google-login` routes; `login_required` / `admin_required` decorators |
-| DB | SQLite via Flask-SQLAlchemy — `backend/instance/unitaryx_v2.db` |
-| Extras | fpdf (PDF generation), gunicorn, mailer system (`mailers.py`, `email_tasks.py`) |
-| Frontend (live) | `frontend/templates/index.html` → loads ONLY `user_premium.css` + `user_premium.js` + `traffic_tracker.js` |
-| Customer dashboard (live) | `frontend/templates/dashboard.html` (~574 lines) + `dashboard.css` — route `/dashboard`, `login_required`. Currently **dark theme** (Chart.js, cyan/green glass accents) — needs conversion to the light-glass system like everything else. |
-| Admin (live) | `frontend/templates/admin.html` (~4,000 lines), `login.html` |
-| CI/CD | `.github/workflows/deploy.yml` — **pushes to `main` may auto-deploy to production** |
-
-### Dead/legacy files — DELETE these (verified unreferenced by live templates)
-```
-frontend/static/style.css
-frontend/static/cinematic.js
-frontend/static/cinematic.css
-frontend/static/script.js
-frontend/static/css/            (entire folder)
-frontend/static/js/script.js
-tmp_admin_script3.js            (repo root)
-```
+| Auth | Session-based + Google OAuth (`google-auth`) — `/login`, `/google-login` routes; `login_required` / `admin_required` decorators; `frontend/templates/login.html` |
+| DB | PostgreSQL (`postgres:16-alpine`) in `docker-compose.yml` (SQLite only for tests/local runs) |
+| Extras | fpdf (PDF generation), gunicorn, Celery + Redis (`redis:7-alpine`), mailer system (`mailers.py`, `email_tasks.py`) |
+| Frontend (live) | Vite + React app in `frontend/app` (`react`, `react-dom`, `react-router-dom`, `framer-motion`), built to `frontend/app/dist` and served by Flask |
+| Pages | Public site, `/collaborators`, `/projects/<slug>`, customer dashboard `/dashboard`, admin studio `/admin/studio` (`/admin` redirects there) |
+| CI/CD | `.github/workflows/deploy.yml` — lints, tests, builds, and pushes the Docker image to GHCR on pushes to `main` or `v*.*.*` tags |
 
 ---
 
@@ -264,6 +252,8 @@ All admin routes: `admin_required` + CSRF + rate limit. `Project` needs a `displ
 ---
 
 ## 11. Phase plan — each phase independently testable
+
+**Status:** Phases 1–6 are complete, and A/B testing, collaborators, and newsletter from the roadmap are built.
 
 | Phase | Scope | Done when |
 |---|---|---|
