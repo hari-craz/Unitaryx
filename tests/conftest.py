@@ -21,6 +21,7 @@ for _name in ("SMTP_USER", "SMTP_PASS", "SMTP_FROM", "CELERY_BROKER_URL", "CELER
 from backend.app import (  # noqa: E402  (must import after env vars are set)
     ABTestEvent,
     app as flask_app,
+    BlogPost,
     Collaborator,
     db,
     AdminTask,
@@ -39,6 +40,7 @@ def _clean_tables():
         Founder.query.delete()
         Project.query.delete()
         Collaborator.query.delete()
+        BlogPost.query.delete()
         ABTestEvent.query.delete()
         ProjectRequest.query.delete()
         AdminTask.query.delete()
