@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import pytest
 
 import backend.app as appmod
+import backend.newsletter as newsletter_mod
 from backend import mailers
 from backend.app import Subscriber, db, app as flask_app
 
@@ -15,7 +16,7 @@ def _reset(monkeypatch):
         db.session.commit()
     monkeypatch.setenv("SMTP_FROM", "noreply@example.test")
     sent = []
-    monkeypatch.setattr(appmod, "queue_newsletter_confirm_email", lambda **kw: sent.append(kw))
+    monkeypatch.setattr(newsletter_mod, "queue_newsletter_confirm_email", lambda **kw: sent.append(kw))
     return sent
 
 
@@ -81,7 +82,7 @@ def test_mail_failure_does_not_leak_and_allows_retry(client, monkeypatch):
     def boom(**kw):
         raise RuntimeError("smtp down")
 
-    monkeypatch.setattr(appmod, "queue_newsletter_confirm_email", boom)
+    monkeypatch.setattr(newsletter_mod, "queue_newsletter_confirm_email", boom)
     resp = subscribe(client, "fail@example.com")
     assert resp.status_code == 200
     with flask_app.app_context():
