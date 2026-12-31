@@ -4,6 +4,7 @@ import { usePageMeta } from '../hooks/usePageMeta';
 import FoundersManager from '../components/admin/FoundersManager';
 import ProjectsManager from '../components/admin/ProjectsManager';
 import CollaboratorsManager from '../components/admin/CollaboratorsManager';
+import BlogManager from '../components/admin/BlogManager';
 import AnalyticsPanel from '../components/admin/AnalyticsPanel';
 import LiveUsersPanel from '../components/admin/LiveUsersPanel';
 import AbTestsPanel from '../components/admin/AbTestsPanel';
@@ -31,6 +32,7 @@ const TABS = [
   { key: 'founders', label: 'Team', superadmin: true },
   { key: 'projects', label: 'Projects', superadmin: true },
   { key: 'collaborators', label: 'Collaborators', superadmin: true },
+  { key: 'blog', label: 'Blog', superadmin: true },
   { key: 'analytics', label: 'Analytics', capability: 'analytics_view' },
   { key: 'live', label: 'Live users', capability: 'analytics_view' },
   { key: 'abtests', label: 'A/B tests' },
@@ -59,6 +61,7 @@ const PANELS = {
   founders: FoundersManager,
   projects: ProjectsManager,
   collaborators: CollaboratorsManager,
+  blog: BlogManager,
   analytics: AnalyticsPanel,
   live: LiveUsersPanel,
   abtests: AbTestsPanel,

@@ -19,6 +19,7 @@ const LINKS = [
   { href: '/#founders', label: 'Team' },
   { href: '/#projects', label: 'Work' },
   { href: '/collaborators', label: 'Collaborators' },
+  { href: '/blog', label: 'Blog' },
   { href: '/#hosting', label: 'Hosting' },
   { href: '/#about', label: 'About' },
   { href: '/#faq', label: 'FAQ' },

@@ -312,6 +312,23 @@
   margin: auto;
 }
 
+.studio-modal--wide {
+  max-width: 880px;
+}
+
+.blog-body-input {
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.blog-field-hint {
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--ink-faint);
+}
+
 .studio-modal-head {
   display: flex;
   justify-content: space-between;

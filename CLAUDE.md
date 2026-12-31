@@ -31,7 +31,7 @@ The React rebuild is complete. Flask serves the built Vite + React SPA from `fro
 | DB | PostgreSQL (`postgres:16-alpine`) in `docker-compose.yml` (SQLite only for tests/local runs) |
 | Extras | fpdf (PDF generation), gunicorn, Celery + Redis (`redis:7-alpine`), mailer system (`mailers.py`, `email_tasks.py`) |
 | Frontend (live) | Vite + React app in `frontend/app` (`react`, `react-dom`, `react-router-dom`, `framer-motion`), built to `frontend/app/dist` and served by Flask |
-| Pages | Public site, `/collaborators`, `/projects/<slug>`, customer dashboard `/dashboard`, admin studio `/admin/studio` (`/admin` redirects there) |
+| Pages | Public site, `/blog`, `/collaborators`, `/projects/<slug>`, customer dashboard `/dashboard`, admin studio `/admin/studio` (`/admin` redirects there) |
 | CI/CD | `.github/workflows/deploy.yml` — lints, tests, builds, and pushes the Docker image to GHCR on pushes to `main` or `v*.*.*` tags |
 
 ---
@@ -253,7 +253,7 @@ All admin routes: `admin_required` + CSRF + rate limit. `Project` needs a `displ
 
 ## 11. Phase plan — each phase independently testable
 
-**Status:** Phases 1–6 are complete, and A/B testing, collaborators, and newsletter from the roadmap are built.
+**Status:** Phases 1–6 are complete, and A/B testing, collaborators, newsletter and the blog from the roadmap are built.
 
 | Phase | Scope | Done when |
 |---|---|---|
