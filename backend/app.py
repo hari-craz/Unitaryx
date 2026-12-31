@@ -783,6 +783,41 @@ class Collaborator(db.Model):
         }
 
 
+class BlogPost(db.Model):
+    """Blog posts published on /blog."""
+    __tablename__ = 'blog_posts'
+
+    id           = db.Column(db.Integer, primary_key=True)
+    title        = db.Column(db.String(150), nullable=False)
+    slug         = db.Column(db.String(170), unique=True, nullable=False, index=True)
+    summary      = db.Column(db.String(300))
+    body         = db.Column(db.Text, nullable=False)
+    cover_url    = db.Column(db.String(300))
+    status       = db.Column(db.String(12), nullable=False, default='draft', index=True)  # draft | published
+    author_email = db.Column(db.String(150))
+    created_at   = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at   = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    published_at = db.Column(db.DateTime)
+
+    def to_dict(self, include_body=True, include_author=False):
+        data = {
+            "id": self.id,
+            "title": self.title,
+            "slug": self.slug,
+            "summary": self.summary or "",
+            "cover_url": self.cover_url or "",
+            "status": self.status,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+            "published_at": self.published_at.isoformat() if self.published_at else None,
+        }
+        if include_body:
+            data["body"] = self.body
+        if include_author:
+            data["author_email"] = self.author_email or ""
+        return data
+
+
 class Founder(db.Model):
     """Team members shown in the founders/team carousel (table name kept as
     'founders' for continuity, but holds the whole ~10-person team)."""
@@ -817,6 +852,7 @@ DB_BACKUP_MODELS = {
     "testimonials": Testimonial,
     "founders": Founder,
     "collaborators": Collaborator,
+    "blog_posts": BlogPost,
     "subscribers": Subscriber,
     "project_requests": ProjectRequest,
     "admin_tasks": AdminTask,
@@ -1898,7 +1934,7 @@ DIST_DIR = os.path.join(PROJECT_ROOT, "frontend", "app", "dist")
 # indexing (this is what produced the Search Console duplicate-canonical and
 # crawled-not-indexed flags: /about, /services, /projects, /contact, /home,
 # /index.html etc. were all serving 200 copies of the homepage).
-KNOWN_SPA_ROUTES = {"", "dashboard", "admin/studio", "collaborators"}
+KNOWN_SPA_ROUTES = {"", "dashboard", "admin/studio", "collaborators", "blog"}
 
 
 @app.before_request
@@ -2019,6 +2055,11 @@ STATIC_PAGES = {
         "The startups and freelancers Unitary X collaborates with: who they are, what they are "
         "building, and where to find them.",
     ),
+    "/blog": (
+        "Blog | Unitary X",
+        "Notes, guides and build logs from Unitary X on web development, software engineering "
+        "and embedded hardware.",
+    ),
     "/terms": (
         "Terms | Unitary X",
         "Terms for Unitary X hosting and project work: what the hosting plans cover, add-ons, "
@@ -2063,6 +2104,75 @@ def privacy_page():
     return _static_page_response("/privacy")
 
 
+def _blog_post_head(post):
+    """Server-rendered <head> tags for a published blog post page."""
+    import html as _html
+
+    def e(value):
+        return _html.escape(str(value or ""), quote=True)
+
+    url = f"{SITE_URL}/blog/{post.slug}"
+    title = f"{post.title} | Unitary X"
+    desc = re.sub(r"\s+", " ", post.summary or post.body or "").strip()
+    if len(desc) > 155:
+        desc = desc[:152].rsplit(" ", 1)[0] + "..."
+    image = post.cover_url or "/og-image.jpg"
+    if image.startswith("/"):
+        image = SITE_URL + image
+    ld = {
+        "@context": "https://schema.org",
+        "@type": "BlogPosting",
+        "headline": post.title,
+        "description": desc,
+        "url": url,
+        "image": image,
+        "datePublished": post.published_at.isoformat() if post.published_at else None,
+        "dateModified": post.updated_at.isoformat() if post.updated_at else None,
+        "author": {"@type": "Organization", "name": "Unitary X", "url": SITE_URL + "/"},
+        "publisher": {"@type": "Organization", "name": "Unitary X", "url": SITE_URL + "/"},
+    }
+    ld = {k: v for k, v in ld.items() if v is not None}
+    ld_json = json.dumps(ld).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    lines = [
+        f"<title>{e(title)}</title>",
+        f'<meta name="description" content="{e(desc)}" />',
+        f'<link rel="canonical" href="{e(url)}" />',
+        '<meta property="og:type" content="article" />',
+        f'<meta property="og:url" content="{e(url)}" />',
+        '<meta property="og:site_name" content="Unitary X" />',
+        f'<meta property="og:title" content="{e(title)}" />',
+        f'<meta property="og:description" content="{e(desc)}" />',
+        f'<meta property="og:image" content="{e(image)}" />',
+        '<meta name="twitter:card" content="summary_large_image" />',
+        f'<meta name="twitter:title" content="{e(title)}" />',
+        f'<meta name="twitter:description" content="{e(desc)}" />',
+        f'<meta name="twitter:image" content="{e(image)}" />',
+        f'<script type="application/ld+json">{ld_json}</script>',
+    ]
+    return "\n".join(lines) + "\n"
+
+
+@app.route("/blog")
+def blog_index_page():
+    return _static_page_response("/blog")
+
+
+@app.route("/blog/<slug>")
+def blog_post_page(slug):
+    """Published blog post page. Drafts and unknown slugs return the plain
+    shell with 404 without leaking the title or text."""
+    post = BlogPost.query.filter_by(slug=slug, status="published").first()
+    if not post:
+        return send_from_directory(DIST_DIR, "index.html"), 404
+    with open(os.path.join(DIST_DIR, "index.html"), encoding="utf-8") as fh:
+        shell = fh.read()
+    shell = _HEAD_TAG_RE.sub("", shell)
+    shell = shell.replace("</head>", _blog_post_head(post) + "</head>", 1)
+    resp = make_response(shell)
+    resp.headers["Content-Type"] = "text/html; charset=utf-8"
+    return resp
+
+
 @app.route("/collaborators")
 def collaborators_page():
     return _static_page_response("/collaborators")
@@ -2078,9 +2188,20 @@ def sitemap_xml():
     import html as _html
 
     projects = Project.query.order_by(Project.display_order.asc(), Project.id.asc()).all()
-    urls = [(f"{SITE_URL}/", "weekly", "1.0"), (f"{SITE_URL}/collaborators", "monthly", "0.5"), (f"{SITE_URL}/privacy", "yearly", "0.3"), (f"{SITE_URL}/terms", "yearly", "0.3")] + [
+    posts = BlogPost.query.filter_by(status="published") \
+        .order_by(BlogPost.published_at.desc(), BlogPost.id.desc()).all()
+    urls = [
+        (f"{SITE_URL}/", "weekly", "1.0"),
+        (f"{SITE_URL}/blog", "weekly", "0.7"),
+        (f"{SITE_URL}/collaborators", "monthly", "0.5"),
+        (f"{SITE_URL}/privacy", "yearly", "0.3"),
+        (f"{SITE_URL}/terms", "yearly", "0.3"),
+    ] + [
         (f"{SITE_URL}/projects/{p.slug}", "monthly", "0.7" if p.has_case_study else "0.4")
         for p in projects
+    ] + [
+        (f"{SITE_URL}/blog/{post.slug}", "monthly", "0.6")
+        for post in posts
     ]
     body = "".join(
         f"  <url>\n    <loc>{_html.escape(u)}</loc>\n"
@@ -2939,6 +3060,7 @@ def _remove_local_upload(url):
         Founder.query.filter_by(photo_url=url).first()
         or Project.query.filter_by(photo_url=url).first()
         or Collaborator.query.filter_by(logo_url=url).first()
+        or BlogPost.query.filter_by(cover_url=url).first()
     )
     if still_used:
         return
@@ -3229,7 +3351,7 @@ def api_admin_projects_reorder():
 ALLOWED_UPLOAD_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_UPLOAD_PIXELS = 40_000_000  # reject decompression bombs before decoding
-UPLOAD_MAX_DIMENSIONS = {"founders": 1600, "projects": 1200, "collaborators": 600}
+UPLOAD_MAX_DIMENSIONS = {"founders": 1600, "projects": 1200, "collaborators": 600, "blog": 1600}
 
 
 @app.route("/api/admin/upload", methods=["POST"])
@@ -3238,7 +3360,7 @@ UPLOAD_MAX_DIMENSIONS = {"founders": 1600, "projects": 1200, "collaborators": 60
 def api_admin_upload():
     kind = (request.form.get("kind") or "").strip().lower()
     if kind not in UPLOAD_MAX_DIMENSIONS:
-        return jsonify({"success": False, "message": "kind must be 'founders', 'projects' or 'collaborators'."}), 400
+        return jsonify({"success": False, "message": "kind must be 'founders', 'projects', 'collaborators' or 'blog'."}), 400
 
     upload = request.files.get("file")
     if not upload or not upload.filename:
@@ -5067,7 +5189,7 @@ def export_csv():
 
 def _ensure_upload_dirs():
     base_uploads = os.path.join(PROJECT_ROOT, "frontend", "static", "uploads")
-    for sub in ("founders", "projects", "collaborators"):
+    for sub in ("founders", "projects", "collaborators", "blog"):
         target = os.path.join(base_uploads, sub)
         try:
             os.makedirs(target, exist_ok=True)
@@ -5120,7 +5242,7 @@ def _verify_schema(retries=5, delay=1.0):
 
 
 # Import feature modules so their routes register on `app` before boot checks.
-from . import newsletter, collaborators  # noqa: E402,F401
+from . import newsletter, collaborators, blog  # noqa: E402,F401
 
 
 initialize_database()
